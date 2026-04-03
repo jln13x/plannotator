@@ -199,4 +199,32 @@ describe("review-core", () => {
     expect(newFileContents.oldContent).toBeNull();
     expect(newFileContents.newContent).toBe("brand new\n");
   });
+
+  test("git context exposes a configured target branch and target diff works", async () => {
+    const repoDir = initRepo();
+    const runtime = makeRuntime(repoDir);
+
+    git(repoDir, ["checkout", "-b", "feature/stacked"]);
+    git(repoDir, ["config", "branch.feature/stacked.gh-merge-base", "release/candidate"]);
+
+    writeFileSync(join(repoDir, "tracked.txt"), "stacked change\n", "utf-8");
+
+    const context = await getGitContext(runtime);
+    expect(context.targetBranch).toBe("release/candidate");
+    expect(context.diffOptions.map((option) => option.id)).toEqual(
+      expect.arrayContaining(["target-branch", "branch"]),
+    );
+
+    const result = await runGitDiff(
+      runtime,
+      "target-branch",
+      context.defaultBranch,
+      undefined,
+      context.targetBranch,
+    );
+
+    expect(result.patch).toBe("");
+    expect(result.label).toBe("Error: target-branch");
+    expect(result.error).toContain("git diff --no-ext-diff release/candidate..HEAD");
+  });
 });

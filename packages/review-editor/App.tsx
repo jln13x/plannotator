@@ -147,6 +147,7 @@ const ReviewApp: React.FC = () => {
   const [viewedFiles, setViewedFiles] = useState<Set<string>>(new Set());
   const [hideViewedFiles, setHideViewedFiles] = useState(false);
   const [origin, setOrigin] = useState<Origin | null>(null);
+  const [isApiMode, setIsApiMode] = useState(false);
   const [gitUser, setGitUser] = useState<string | undefined>();
   const [isWSL, setIsWSL] = useState(false);
   const [diffType, setDiffType] = useState<string>('uncommitted');
@@ -207,14 +208,10 @@ const ReviewApp: React.FC = () => {
   // VS Code editor annotations (only polls when inside VS Code webview)
   const { editorAnnotations, deleteEditorAnnotation } = useEditorAnnotations();
 
-  // External annotations (SSE-based, for any external tool)
-  // TODO: Replace !!origin with a dedicated isApiMode boolean (set on /api/diff success/failure).
-  // origin is an identity field, not a connectivity signal — the standalone dev server
-  // (apps/review/) doesn't set it, so external annotations are silently disabled there.
-  // The same !!origin proxy is used elsewhere in this file (draft hook, feedback guard, conditional UI)
-  // so this should be addressed as a broader refactor.
-  const { externalAnnotations, updateExternalAnnotation, deleteExternalAnnotation } = useExternalAnnotations<CodeAnnotation>({ enabled: !!origin });
-  const agentJobs = useAgentJobs({ enabled: !!origin });
+  // External annotations and agent jobs depend on the review API being present,
+  // not on a specific agent identity being attached to the session.
+  const { externalAnnotations, updateExternalAnnotation, deleteExternalAnnotation } = useExternalAnnotations<CodeAnnotation>({ enabled: isApiMode });
+  const agentJobs = useAgentJobs({ enabled: isApiMode });
 
   // Dockview center panel API for the review workspace.
   const [dockApi, setDockApi] = useState<DockviewApi | null>(null);
@@ -333,7 +330,7 @@ const ReviewApp: React.FC = () => {
   const { draftBanner, restoreDraft, dismissDraft } = useCodeAnnotationDraft({
     annotations: allAnnotations,
     viewedFiles,
-    isApiMode: !!origin,
+    isApiMode,
     submitted: !!submitted,
   });
 
@@ -626,6 +623,7 @@ const ReviewApp: React.FC = () => {
         isWSL?: boolean;
         serverConfig?: { displayName?: string; gitUser?: string };
       }) => {
+        setIsApiMode(true);
         // Initialize config store with server-provided values (config file > cookie > default)
         configStore.init(data.serverConfig);
         // gitUser drives the "Use git name" button in Settings; stays undefined (button hidden) when unavailable
@@ -656,6 +654,7 @@ const ReviewApp: React.FC = () => {
         if (data.isWSL) setIsWSL(true);
       })
       .catch(() => {
+        setIsApiMode(false);
         // Not in API mode - use demo content
         const demoFiles = parseDiffToFiles(DEMO_DIFF);
         setDiffData({
@@ -825,7 +824,7 @@ const ReviewApp: React.FC = () => {
       const lastColon = rest.lastIndexOf(':');
       if (lastColon !== -1) {
         const sub = rest.slice(lastColon + 1);
-        if (['uncommitted', 'staged', 'unstaged', 'last-commit', 'branch'].includes(sub)) {
+        if (['uncommitted', 'staged', 'unstaged', 'last-commit', 'branch', 'target-branch'].includes(sub)) {
           return { activeWorktreePath: rest.slice(0, lastColon), activeDiffBase: sub };
         }
       }
@@ -880,7 +879,7 @@ const ReviewApp: React.FC = () => {
     }
   }, [dockApi, resetStagedFiles]);
 
-  // Switch diff type (uncommitted, last-commit, branch) — composes worktree prefix if active
+  // Switch diff type (uncommitted, last-commit, branch, target-branch) — composes worktree prefix if active
   const handleDiffSwitch = useCallback(async (baseDiffType: string) => {
     const fullDiffType = activeWorktreePath
       ? `worktree:${activeWorktreePath}:${baseDiffType}`
@@ -1253,7 +1252,7 @@ const ReviewApp: React.FC = () => {
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       if (showExportModal || showNoAnnotationsDialog || showApproveWarning) return;
       if (submitted || isSendingFeedback || isApproving || isPlatformActioning) return;
-      if (!origin) return; // Demo mode
+      if (!isApiMode) return; // Demo mode
 
       e.preventDefault();
 
@@ -1283,7 +1282,7 @@ const ReviewApp: React.FC = () => {
     showExportModal, showNoAnnotationsDialog, showApproveWarning,
     platformCommentDialog, platformGeneralComment,
     submitted, isSendingFeedback, isApproving, isPlatformActioning,
-    origin, platformMode, platformUser, prMetadata, totalAnnotationCount,
+    isApiMode, origin, platformMode, platformUser, prMetadata, totalAnnotationCount,
     handleApprove, handleSendFeedback, handlePlatformAction
   ]);
 
@@ -1373,7 +1372,7 @@ const ReviewApp: React.FC = () => {
               </button>
             </div>
 
-            {origin ? (
+            {isApiMode ? (
               <>
                 {/* Destination dropdown (PR mode only) */}
                 {prMetadata && (
@@ -1657,6 +1656,7 @@ const ReviewApp: React.FC = () => {
                           {activeDiffBase === 'unstaged' && "No unstaged changes. All changes are staged."}
                           {activeDiffBase === 'last-commit' && `No changes in the last commit${activeWorktreePath ? ' in this worktree' : ''}.`}
                           {activeDiffBase === 'branch' && `No changes vs ${gitContext?.defaultBranch || 'main'}${activeWorktreePath ? ' in this worktree' : ''}.`}
+                          {activeDiffBase === 'target-branch' && `No changes vs ${gitContext?.targetBranch || gitContext?.defaultBranch || 'main'}${activeWorktreePath ? ' in this worktree' : ''}.`}
                         </p>
                       </>
                     )}

@@ -11,7 +11,8 @@
     ],
     "skipLibCheck": true,
     "types": [
-      "node"
+      "node",
+      "bun-types"
     ],
     "moduleResolution": "bundler",
     "isolatedModules": true,
@@ -20,6 +21,7 @@
     "jsx": "react-jsx",
     "paths": {
       "@/*": ["./*"],
+      "@plannotator/shared/*": ["../../packages/shared/*"],
       "@plannotator/ui/*": ["../../packages/ui/*"],
       "@plannotator/review-editor": ["../../packages/review-editor/App.tsx"],
       "@plannotator/review-editor/*": ["../../packages/review-editor/*"]

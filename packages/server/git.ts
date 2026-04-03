@@ -84,8 +84,9 @@ export function runGitDiff(
   diffType: DiffType,
   defaultBranch: string = "main",
   cwd?: string,
+  targetBranch?: string,
 ): Promise<DiffResult> {
-  return runGitDiffCore(runtime, diffType, defaultBranch, cwd);
+  return runGitDiffCore(runtime, diffType, defaultBranch, cwd, targetBranch);
 }
 
 export function runGitDiffWithContext(
@@ -101,6 +102,7 @@ export function getFileContentsForDiff(
   filePath: string,
   oldPath?: string,
   cwd?: string,
+  targetBranch?: string,
 ): Promise<{ oldContent: string | null; newContent: string | null }> {
   return getFileContentsForDiffCore(
     runtime,
@@ -109,6 +111,7 @@ export function getFileContentsForDiff(
     filePath,
     oldPath,
     cwd,
+    targetBranch,
   );
 }
 

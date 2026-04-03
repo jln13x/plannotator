@@ -293,10 +293,11 @@ export async function startReviewServer(
               }
 
               const defaultBranch = gitContext?.defaultBranch || "main";
+              const targetBranch = gitContext?.targetBranch;
               const defaultCwd = gitContext?.cwd;
 
               // Run the new diff
-              const result = await runVcsDiff(newDiffType, defaultBranch, defaultCwd);
+              const result = await runVcsDiff(newDiffType, defaultBranch, defaultCwd, targetBranch);
 
               // Update state
               currentPatch = result.patch;
@@ -361,6 +362,7 @@ export async function startReviewServer(
             }
 
             const defaultBranch = gitContext?.defaultBranch || "main";
+            const targetBranch = gitContext?.targetBranch;
             const defaultCwd = gitContext?.cwd;
             const result = await getVcsFileContentsForDiff(
               currentDiffType,
@@ -368,6 +370,7 @@ export async function startReviewServer(
               filePath,
               oldPath,
               defaultCwd,
+              targetBranch,
             );
             return Response.json(result);
           }

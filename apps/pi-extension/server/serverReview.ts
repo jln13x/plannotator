@@ -103,8 +103,9 @@ export function runGitDiff(
 	diffType: DiffType,
 	defaultBranch = "main",
 	cwd?: string,
+	targetBranch?: string,
 ): Promise<{ patch: string; label: string; error?: string }> {
-	return runGitDiffCore(reviewRuntime, diffType, defaultBranch, cwd);
+	return runGitDiffCore(reviewRuntime, diffType, defaultBranch, cwd, targetBranch);
 }
 
 export async function startReviewServer(options: {
@@ -332,8 +333,9 @@ export async function startReviewServer(options: {
 					return;
 				}
 				const defaultBranch = options.gitContext?.defaultBranch || "main";
+				const targetBranch = options.gitContext?.targetBranch;
 				const defaultCwd = options.gitContext?.cwd;
-				const result = await runGitDiff(newType, defaultBranch, defaultCwd);
+				const result = await runGitDiff(newType, defaultBranch, defaultCwd, targetBranch);
 				currentPatch = result.patch;
 				currentGitRef = result.label;
 				currentDiffType = newType;
@@ -469,6 +471,7 @@ export async function startReviewServer(options: {
 			}
 
 			const defaultBranch = options.gitContext?.defaultBranch || "main";
+			const targetBranch = options.gitContext?.targetBranch;
 			const defaultCwd = options.gitContext?.cwd;
 			const result = await getFileContentsForDiffCore(
 				reviewRuntime,
@@ -477,6 +480,7 @@ export async function startReviewServer(options: {
 				filePath,
 				oldPath,
 				defaultCwd,
+				targetBranch,
 			);
 			json(res, result);
 		} else if (url.pathname === "/api/config" && req.method === "POST") {
