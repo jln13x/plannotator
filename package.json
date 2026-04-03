@@ -2,7 +2,7 @@
   "name": "plannotator",
   "version": "0.16.7",
   "private": true,
-  "description": "Interactive Plan Review for Claude Code - annotate plans visually, share with team, automatically send feedback",
+  "description": "Review-only diff workspace for AI coding agents with local handoff and PR submission",
   "author": "backnotprop",
   "license": "MIT OR Apache-2.0",
   "repository": {
@@ -15,22 +15,14 @@
   },
   "workspaces": ["apps/*", "packages/*"],
   "scripts": {
-    "dev:hook": "bun run --cwd apps/hook dev",
-    "dev:portal": "bun run --cwd apps/portal dev",
-    "dev:marketing": "bun run --cwd apps/marketing dev",
+    "dev": "bun run dev:review",
     "dev:review": "bun run --cwd apps/review dev",
-    "build:hook": "bun run --cwd apps/hook build",
-    "build:portal": "bun run --cwd apps/portal build",
-    "build:marketing": "bun run --cwd apps/marketing build",
-    "build:opencode": "bun run --cwd apps/opencode-plugin build",
     "build:review": "bun run --cwd apps/review build",
-    "build:pi": "bun run build:review && bun run build:hook && bun run --cwd apps/pi-extension build",
-    "build": "bun run build:hook && bun run build:opencode",
-    "dev:vscode": "bun run --cwd apps/vscode-extension watch",
-    "build:vscode": "bun run --cwd apps/vscode-extension build",
-    "package:vscode": "bun run --cwd apps/vscode-extension package",
+    "build": "bun run build:review",
+    "review": "bun run build:review && bun run --cwd apps/review serve",
+    "start": "bun run review",
     "test": "bun test",
-    "typecheck": "tsc --noEmit -p packages/shared/tsconfig.json && tsc --noEmit -p packages/ai/tsconfig.json && tsc --noEmit -p packages/server/tsconfig.json"
+    "typecheck": "tsc --noEmit -p packages/shared/tsconfig.json && tsc --noEmit -p packages/ai/tsconfig.json && tsc --noEmit -p packages/server/tsconfig.json && tsc --noEmit -p apps/review/tsconfig.json"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.2.81",

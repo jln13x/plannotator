@@ -49,7 +49,7 @@ export interface VcsProvider {
   getContext(cwd?: string): Promise<GitContext>;
 
   /** Get unified diff patch for the given diff type */
-  runDiff(diffType: DiffType, defaultBranch: string, cwd?: string): Promise<DiffResult>;
+  runDiff(diffType: DiffType, defaultBranch: string, cwd?: string, targetBranch?: string): Promise<DiffResult>;
 
   /** Get old/new file contents for hunk expansion */
   getFileContents(
@@ -58,6 +58,7 @@ export interface VcsProvider {
     filePath: string,
     oldPath?: string,
     cwd?: string,
+    targetBranch?: string,
   ): Promise<{ oldContent: string | null; newContent: string | null }>;
 
   /** Stage a file (optional — not all VCS support staging) */
@@ -92,12 +93,12 @@ const gitProvider: VcsProvider = {
 
   getContext: getGitContext,
 
-  runDiff(diffType: DiffType, defaultBranch: string, cwd?: string) {
-    return runGitDiff(diffType, defaultBranch, cwd);
+  runDiff(diffType: DiffType, defaultBranch: string, cwd?: string, targetBranch?: string) {
+    return runGitDiff(diffType, defaultBranch, cwd, targetBranch);
   },
 
-  getFileContents(diffType, defaultBranch, filePath, oldPath?, cwd?) {
-    return gitGetFileContentsForDiff(diffType, defaultBranch, filePath, oldPath, cwd);
+  getFileContents(diffType, defaultBranch, filePath, oldPath?, cwd?, targetBranch?) {
+    return gitGetFileContentsForDiff(diffType, defaultBranch, filePath, oldPath, cwd, targetBranch);
   },
 
   stageFile: gitAddFile,
@@ -194,9 +195,10 @@ export async function runVcsDiff(
   diffType: DiffType,
   defaultBranch: string = "main",
   cwd?: string,
+  targetBranch?: string,
 ): Promise<DiffResult> {
   const provider = getProviderForDiffType(diffType);
-  return provider.runDiff(diffType, defaultBranch, cwd);
+  return provider.runDiff(diffType, defaultBranch, cwd, targetBranch);
 }
 
 export async function getVcsFileContentsForDiff(
@@ -205,9 +207,10 @@ export async function getVcsFileContentsForDiff(
   filePath: string,
   oldPath?: string,
   cwd?: string,
+  targetBranch?: string,
 ): Promise<{ oldContent: string | null; newContent: string | null }> {
   const provider = getProviderForDiffType(diffType);
-  return provider.getFileContents(diffType, defaultBranch, filePath, oldPath, cwd);
+  return provider.getFileContents(diffType, defaultBranch, filePath, oldPath, cwd, targetBranch);
 }
 
 /** Check if the given diff type supports file staging */

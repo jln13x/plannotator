@@ -13,6 +13,7 @@ export type DiffType =
   | "unstaged"
   | "last-commit"
   | "branch"
+  | "target-branch"
   | `worktree:${string}`
   | "p4-default"
   | `p4-changelist:${string}`;
@@ -31,6 +32,7 @@ export interface WorktreeInfo {
 export interface GitContext {
   currentBranch: string;
   defaultBranch: string;
+  targetBranch?: string;
   diffOptions: DiffOption[];
   worktrees: WorktreeInfo[];
   cwd?: string;
@@ -90,6 +92,51 @@ export async function getDefaultBranch(
   return "master";
 }
 
+function normalizeBranchRef(ref: string | null | undefined): string | null {
+  if (!ref) return null;
+  const trimmed = ref.trim();
+  if (!trimmed) return null;
+  return trimmed
+    .replace(/^refs\/heads\//, "")
+    .replace(/^refs\/remotes\//, "");
+}
+
+export async function getTargetBranch(
+  runtime: ReviewGitRuntime,
+  currentBranch: string,
+  defaultBranch: string,
+  cwd?: string,
+): Promise<string | null> {
+  if (!currentBranch || currentBranch === "HEAD") return null;
+
+  const ghMergeBase = await runtime.runGit(
+    ["config", "--get", `branch.${currentBranch}.gh-merge-base`],
+    { cwd },
+  );
+  if (ghMergeBase.exitCode === 0) {
+    const normalized = normalizeBranchRef(ghMergeBase.stdout);
+    if (normalized && normalized !== currentBranch) return normalized;
+  }
+
+  const [remoteResult, mergeResult] = await Promise.all([
+    runtime.runGit(["config", "--get", `branch.${currentBranch}.remote`], { cwd }),
+    runtime.runGit(["config", "--get", `branch.${currentBranch}.merge`], { cwd }),
+  ]);
+
+  if (mergeResult.exitCode === 0) {
+    const mergeBranch = normalizeBranchRef(mergeResult.stdout);
+    const remoteName = remoteResult.exitCode === 0 ? remoteResult.stdout.trim() : "";
+    const remotePrefix = remoteName && remoteName !== "." ? `${remoteName}/` : "";
+    const candidate = mergeBranch ? `${remotePrefix}${mergeBranch}` : null;
+
+    if (candidate && candidate !== currentBranch && candidate !== `origin/${currentBranch}`) {
+      return candidate;
+    }
+  }
+
+  return currentBranch !== defaultBranch ? defaultBranch : null;
+}
+
 export async function getWorktrees(
   runtime: ReviewGitRuntime,
   cwd?: string,
@@ -140,6 +187,7 @@ export async function getGitContext(
     getCurrentBranch(runtime, cwd),
     getDefaultBranch(runtime, cwd),
   ]);
+  const targetBranch = await getTargetBranch(runtime, currentBranch, defaultBranch, cwd);
 
   const diffOptions: DiffOption[] = [
     { id: "uncommitted", label: "Uncommitted changes" },
@@ -147,6 +195,10 @@ export async function getGitContext(
     { id: "unstaged", label: "Unstaged changes" },
     { id: "last-commit", label: "Last commit" },
   ];
+
+  if (targetBranch && targetBranch !== defaultBranch) {
+    diffOptions.push({ id: "target-branch", label: `vs target (${targetBranch})` });
+  }
 
   if (currentBranch !== defaultBranch) {
     diffOptions.push({ id: "branch", label: `vs ${defaultBranch}` });
@@ -165,6 +217,7 @@ export async function getGitContext(
   return {
     currentBranch,
     defaultBranch,
+    ...(targetBranch && { targetBranch }),
     diffOptions,
     worktrees: worktrees.filter((wt) => wt.path !== currentTreePath),
     cwd,
@@ -243,6 +296,7 @@ const WORKTREE_SUB_TYPES = new Set([
   "unstaged",
   "last-commit",
   "branch",
+  "target-branch",
 ]);
 
 export function parseWorktreeDiffType(
@@ -267,6 +321,7 @@ export async function runGitDiff(
   diffType: DiffType,
   defaultBranch: string = "main",
   externalCwd?: string,
+  targetBranch?: string,
 ): Promise<DiffResult> {
   let patch = "";
   let label = "";
@@ -385,6 +440,24 @@ export async function runGitDiff(
         break;
       }
 
+      case "target-branch": {
+        const compareBranch = targetBranch || defaultBranch;
+        const targetDiffArgs = [
+          "diff",
+          "--no-ext-diff",
+          `${compareBranch}..HEAD`,
+          "--src-prefix=a/",
+          "--dst-prefix=b/",
+        ];
+        const targetDiff = assertGitSuccess(
+          await runtime.runGit(targetDiffArgs, { cwd }),
+          targetDiffArgs,
+        );
+        patch = targetDiff.stdout;
+        label = `Changes vs ${compareBranch}`;
+        break;
+      }
+
       default:
         return { patch: "", label: "Unknown diff type" };
     }
@@ -417,7 +490,13 @@ export async function runGitDiffWithContext(
   diffType: DiffType,
   gitContext: GitContext,
 ): Promise<DiffResult> {
-  return runGitDiff(runtime, diffType, gitContext.defaultBranch, gitContext.cwd);
+  return runGitDiff(
+    runtime,
+    diffType,
+    gitContext.defaultBranch,
+    gitContext.cwd,
+    gitContext.targetBranch,
+  );
 }
 
 export async function getFileContentsForDiff(
@@ -427,6 +506,7 @@ export async function getFileContentsForDiff(
   filePath: string,
   oldPath?: string,
   cwd?: string,
+  targetBranch?: string,
 ): Promise<{ oldContent: string | null; newContent: string | null }> {
   const oldFilePath = oldPath || filePath;
 
@@ -472,6 +552,11 @@ export async function getFileContentsForDiff(
     case "branch":
       return {
         oldContent: await gitShow(defaultBranch, oldFilePath),
+        newContent: await gitShow("HEAD", filePath),
+      };
+    case "target-branch":
+      return {
+        oldContent: await gitShow(targetBranch || defaultBranch, oldFilePath),
         newContent: await gitShow("HEAD", filePath),
       };
     default:
